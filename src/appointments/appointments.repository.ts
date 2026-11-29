@@ -43,6 +43,16 @@ const appointmentInclude = {
   },
 } satisfies Prisma.AppointmentInclude;
 
+export const blockingAppointments = (): Prisma.AppointmentWhereInput => ({
+  OR: [
+    { status: AppointmentStatus.SCHEDULED },
+    {
+      status: AppointmentStatus.PENDING_PAYMENT,
+      holdExpiresAt: { gt: new Date() },
+    },
+  ],
+});
+
 @Injectable()
 export class AppointmentsRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -68,6 +78,34 @@ export class AppointmentsRepository {
         status: AppointmentStatus.SCHEDULED,
       },
     });
+  }
+
+  async confirmIfSlotFree(appointment: {
+    id: string;
+    veterinarianId: string;
+    scheduledAt: Date;
+  }) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const conflict = await tx.appointment.findFirst({
+          where: {
+            id: { not: appointment.id },
+            veterinarianId: appointment.veterinarianId,
+            scheduledAt: appointment.scheduledAt, 
+            AND: [blockingAppointments()],
+          },
+          select: { id: true },
+        });
+        if (conflict) return false;
+
+        const result = await tx.appointment.updateMany({
+          where: { id: appointment.id, status: AppointmentStatus.PENDING_PAYMENT },
+          data: { status: AppointmentStatus.SCHEDULED, holdExpiresAt: null },
+        });
+        return result.count === 1;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async findAll(filters: FindAppointmentsFilters) {

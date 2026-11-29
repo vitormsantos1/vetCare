@@ -181,4 +181,19 @@ export class AppointmentsService {
 
     return parsed;
   }
+
+  async confirmPayment(id: string): Promise<boolean> {
+    const appointment = await this.appointmentsRepository.findOne(id);
+    if (!appointment) return false;
+
+    if (
+      appointment.status === AppointmentStatus.SCHEDULED ||
+      appointment.status === AppointmentStatus.COMPLETED
+    ) {
+      return true;
+    }
+    if (appointment.status !== AppointmentStatus.PENDING_PAYMENT) return false; // cancelada
+
+    return this.appointmentsRepository.confirmIfSlotFree(appointment);
+  }
 }

@@ -26,6 +26,7 @@ enum Sex {
 }
 
 enum AppointmentStatus {
+  PENDING_PAYMENT
   SCHEDULED
   COMPLETED
   CANCELED
@@ -86,6 +87,7 @@ model Guardian {
   email     String?
   phone     String
   status    Status   @default(ACTIVE)
+  asaasCustomerId String? @unique @map("asaas_customer_id")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -132,6 +134,7 @@ model Appointment {
   guardian       Guardian     @relation(fields: [guardianId], references: [id])
   veterinarianId String       @map("veterinarian_id")
   veterinarian   Veterinarian @relation(fields: [veterinarianId], references: [id])
+  holdExpiresAt DateTime? @map("hold_expires_at")
 
   medicalRecord MedicalRecord?
   payment       Payment?
@@ -177,6 +180,9 @@ model Payment {
 
   appointmentId String      @unique @map("appointment_id")
   appointment   Appointment @relation(fields: [appointmentId], references: [id])
+
+  asaasPaymentId String? @unique @map("asaas_payment_id")
+  invoiceUrl     String? @map("invoice_url")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

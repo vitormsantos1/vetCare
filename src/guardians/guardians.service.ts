@@ -69,6 +69,10 @@ export class GuardiansService {
     return dto.cpf ? { ...dto, cpf: dto.cpf.replace(/\D/g, '') } : dto;
   }
 
+  async setAsaasCustomerId(id: string, asaasCustomerId: string) {
+    return this.guardiansRepository.setAsaasCustomerId(id, asaasCustomerId);
+  }
+
   private rethrow(error: unknown): never {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
