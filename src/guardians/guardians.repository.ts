@@ -49,4 +49,11 @@ export class GuardiansRepository {
       data: { status: Status.INACTIVE },
     });
   }
+
+  setAsaasCustomerId(id: string, asaasCustomerId: string) {
+    return this.prisma.guardian.update({
+      where: { id },
+      data: { asaasCustomerId },
+    });
+  }
 }
