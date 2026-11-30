@@ -11,10 +11,11 @@ import { AppointmentsModule } from './appointments/appointments.module';
 import { MedicalRecordsModule } from './medical-records/medical-records.module';
 import { VaccinationsModule } from './vaccinations/vaccinations.module';
 import { PrescriptionsModule } from './prescriptions/prescriptions.module';
-import { PaymentModule } from './payment/payments.module';
+import { PaymentsModule } from './payment/payments.module';
+
 
 @Module({
-  imports: [UsersModule, AuthModule, ConfigModule.forRoot({ isGlobal: true }), GuardiansModule, PetsModule, VeterinariansModule, AppointmentsModule, MedicalRecordsModule, VaccinationsModule, PrescriptionsModule, PaymentModule,],
+  imports: [UsersModule, AuthModule, ConfigModule.forRoot({ isGlobal: true }), GuardiansModule, PetsModule, VeterinariansModule, AppointmentsModule, MedicalRecordsModule, VaccinationsModule, PrescriptionsModule, PaymentsModule,],
   controllers: [AppController],
   providers: [AppService],
 })

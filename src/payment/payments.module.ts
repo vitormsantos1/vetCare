@@ -11,4 +11,4 @@ import { GuardiansModule } from 'src/guardians/guardians.module';
   providers: [PaymentsService, PaymentsRepository],
 })
 export class PaymentsModule {}
-export class PaymentModule {}
+
