@@ -43,6 +43,8 @@ const appointmentInclude = {
   },
 } satisfies Prisma.AppointmentInclude;
 
+const HOLD_MINUTES = 10;
+
 export const blockingAppointments = (): Prisma.AppointmentWhereInput => ({
   OR: [
     { status: AppointmentStatus.SCHEDULED },
@@ -65,7 +67,11 @@ export class AppointmentsRepository {
     reason?: string;
   }) {
     return this.prisma.appointment.create({
-      data,
+      data: {
+        ...data,
+        status: AppointmentStatus.PENDING_PAYMENT,
+        holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60_000),
+      },
       include: appointmentInclude,
     });
   }
