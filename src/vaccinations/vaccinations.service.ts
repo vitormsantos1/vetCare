@@ -157,7 +157,7 @@ export class VaccinationsService {
     });
   }
 
-  @Cron('0 9 * * *', { name: 'vaccine-reminders', timeZone: 'America/Bahia' })
+  @Cron('0 12 * * *', { name: 'vaccine-reminders', timeZone: 'America/Bahia' })
   async sendDueReminders() {
     const now = new Date();
     const until = new Date(now.getTime() + REMINDER_DAYS_AHEAD * 24 * 3_600_000);
