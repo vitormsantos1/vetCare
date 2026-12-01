@@ -220,9 +220,11 @@ export class PaymentsService {
   }
 
   private toResponse(payment: Payment) {
-    return plainToInstance(ResponsePaymentDto, payment, {
-      excludeExtraneousValues: true,
-    });
+    return plainToInstance(
+      ResponsePaymentDto,
+      { ...payment, amount: Number(payment.amount) },
+      { excludeExtraneousValues: true },
+    );
   }
 
   private async getPayment(id: string) {
