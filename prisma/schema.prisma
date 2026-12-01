@@ -84,8 +84,8 @@ model Guardian {
   id        String   @id @default(uuid())
   name      String
   cpf       String   @unique
-  email     String?
-  phone     String
+  email     String  
+  phone     String?
   status    Status   @default(ACTIVE)
   asaasCustomerId String? @unique @map("asaas_customer_id")
   createdAt DateTime @default(now()) @map("created_at")
@@ -154,7 +154,6 @@ model MedicalRecord {
   diagnosis     String
   observations  String?
   procedures    String?
-  prescriptions String?
 
   appointmentId  String       @unique @map("appointment_id")
   appointment    Appointment  @relation(fields: [appointmentId], references: [id])
@@ -205,6 +204,8 @@ model Vaccination {
   veterinarian   Veterinarian @relation(fields: [veterinarianId], references: [id])
   appointmentId  String?      @map("appointment_id")
   appointment    Appointment? @relation(fields: [appointmentId], references: [id])
+
+  reminderSentAt DateTime? @map("reminder_sent_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

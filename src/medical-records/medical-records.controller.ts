@@ -1,77 +1,94 @@
 import {
   Body,
   Controller,
-  DefaultValuePipe,
   Get,
   Param,
-  ParseIntPipe,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiQuery,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { Roles } from 'src/auth/decorator/roles.decorator';
-import { JwtAuthGuard } from 'src/auth/guards/auth.guard';
-import { RolesGuard } from 'src/auth/guards/roles.guard';
+import { MedicalRecordsService } from './medical-records.service';
 import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
 import { UpdateMedicalRecordDto } from './dto/update-medical-record.dto';
-import { MedicalRecordsService } from './medical-records.service';
+import { JwtAuthGuard } from 'src/auth/guards/auth.guard';
+import { RolesGuard } from 'src/auth/guards/roles.guard'; 
+import { Roles } from 'src/auth/decorator/roles.decorator';
+import type { AuthenticatedReq } from 'src/auth/interfaces/authenticated-request.interface';
+import { PaginationQueryDto } from './dto/pagination-query.dto';
 
-@ApiTags('Medical Records')
+@ApiTags('Prontuários')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('medical-records')
+@Controller()
 export class MedicalRecordsController {
   constructor(private readonly medicalRecordsService: MedicalRecordsService) {}
 
-  @Post()
+  @Post('appointments/:appointmentId/medical-record')
+  @Roles(Role.VET)
+  @ApiOperation({
+    summary: 'Registrar o atendimento de uma consulta',
+    description:
+      'Só o veterinário da consulta, e só para consultas pagas (SCHEDULED). ' +
+      'Grava o prontuário e conclui a consulta (COMPLETED) na mesma operação.',
+  })
+  @ApiResponse({ status: 201, description: 'Atendimento registrado' })
+  @ApiResponse({ status: 400, description: 'Consulta cancelada ou ainda não paga' })
+  @ApiResponse({ status: 403, description: 'Usuário não é o veterinário da consulta' })
+  @ApiResponse({ status: 404, description: 'Consulta não encontrada' })
+  @ApiResponse({ status: 409, description: 'A consulta já possui atendimento' })
+  create(
+    @Param('appointmentId', ParseUUIDPipe) appointmentId: string,
+    @Body() dto: CreateMedicalRecordDto,
+    @Req() req: AuthenticatedReq,
+  ) {
+    return this.medicalRecordsService.create(appointmentId, dto, req.user);
+  }
+
+  @Get('pets/:petId/medical-records')
   @Roles(Role.ADMIN, Role.VET)
   @ApiOperation({
-    summary: 'Registra o atendimento clínico de uma consulta (REQ 10)',
+    summary: 'Histórico clínico do animal',
+    description: 'Lista paginada, do mais recente para o mais antigo. Funciona também para animais inativos.',
   })
-  create(@Body() createMedicalRecordDto: CreateMedicalRecordDto) {
-    return this.medicalRecordsService.create(createMedicalRecordDto);
-  }
-
-  @Get('pet/:petId')
-  @Roles(Role.ADMIN, Role.VET, Role.RECEPTIONIST)
-  @ApiOperation({
-    summary: 'Consulta o histórico de prontuários de um pet (REQ 11)',
-  })
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 10 })
+  @ApiResponse({ status: 200, description: 'Lista paginada: { data, meta }' })
+  @ApiResponse({ status: 403, description: 'Perfil sem permissão' })
+  @ApiResponse({ status: 404, description: 'Animal não encontrado' })
   findByPet(
     @Param('petId', ParseUUIDPipe) petId: string,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query() query: PaginationQueryDto,
   ) {
-    return this.medicalRecordsService.findByPet(petId, page, limit);
+    return this.medicalRecordsService.findByPet(petId, query.page, query.limit);
   }
 
-  @Get(':id')
-  @Roles(Role.ADMIN, Role.VET, Role.RECEPTIONIST)
-  @ApiOperation({ summary: 'Busca um registro de prontuário pelo ID (REQ 11)' })
+  @Get('medical-records/:id')
+  @Roles(Role.ADMIN, Role.VET)
+  @ApiOperation({ summary: 'Buscar registro de atendimento por ID' })
+  @ApiResponse({ status: 200, description: 'Registro de atendimento' })
+  @ApiResponse({ status: 403, description: 'Perfil sem permissão' })
+  @ApiResponse({ status: 404, description: 'Registro não encontrado' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.medicalRecordsService.findOne(id);
   }
 
-  @Patch(':id')
-  @Roles(Role.ADMIN, Role.VET)
+  @Patch('medical-records/:id')
+  @Roles(Role.VET)
   @ApiOperation({
-    summary: 'Atualiza diagnósticos, procedimentos ou prescrições (REQ 11)',
+    summary: 'Corrigir registro de atendimento',
+    description: 'Só o veterinário autor. A alteração não mantém histórico da versão anterior.',
   })
+  @ApiResponse({ status: 200, description: 'Registro atualizado' })
+  @ApiResponse({ status: 403, description: 'Usuário não é o autor do registro' })
+  @ApiResponse({ status: 404, description: 'Registro não encontrado' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() updateMedicalRecordDto: UpdateMedicalRecordDto,
+    @Body() dto: UpdateMedicalRecordDto,
+    @Req() req: AuthenticatedReq,
   ) {
-    return this.medicalRecordsService.update(id, updateMedicalRecordDto);
+    return this.medicalRecordsService.update(id, dto, req.user);
   }
 }

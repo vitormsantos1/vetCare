@@ -1,98 +1,101 @@
 import {
   Body,
   Controller,
-  DefaultValuePipe,
-  Delete,
   Get,
   Param,
-  ParseIntPipe,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiQuery,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { Roles } from 'src/auth/decorator/roles.decorator';
-import { JwtAuthGuard } from 'src/auth/guards/auth.guard';
-import { RolesGuard } from 'src/auth/guards/roles.guard';
+import { PrescriptionsService } from './prescriptions.service';
 import { CreatePrescriptionDto } from './dto/create-prescription.dto';
 import { UpdatePrescriptionDto } from './dto/update-prescription.dto';
-import { PrescriptionsService } from './prescriptions.service';
+import { JwtAuthGuard } from 'src/auth/guards/auth.guard';
+import { RolesGuard } from 'src/auth/guards/roles.guard'; // ajuste ao caminho real
+import { Roles } from 'src/auth/decorator/roles.decorator';
+import type { AuthenticatedReq } from 'src/auth/interfaces/authenticated-request.interface';
+import { PaginationQueryDto } from 'src/medical-records/dto/pagination-query.dto';
 
-@ApiTags('Prescriptions')
+@ApiTags('Prescrições')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('prescriptions')
+@Controller()
 export class PrescriptionsController {
   constructor(private readonly prescriptionsService: PrescriptionsService) {}
 
-  @Post()
-  @Roles(Role.ADMIN, Role.VET)
+  @Post('appointments/:appointmentId/prescriptions')
+  @Roles(Role.VET)
   @ApiOperation({
-    summary: 'Emite uma prescrição vinculada ao atendimento (REQ 13)',
+    summary: 'Emitir prescrição para uma consulta',
+    description: 'Só o veterinário da consulta, e só para consultas pagas e não canceladas.',
   })
-  create(@Body() createPrescriptionDto: CreatePrescriptionDto) {
-    return this.prescriptionsService.create(createPrescriptionDto);
+  @ApiResponse({ status: 201, description: 'Prescrição emitida' })
+  @ApiResponse({ status: 400, description: 'Consulta não paga, cancelada ou data de validade inválida' })
+  @ApiResponse({ status: 403, description: 'Usuário não é o veterinário da consulta' })
+  @ApiResponse({ status: 404, description: 'Consulta não encontrada' })
+  create(
+    @Param('appointmentId', ParseUUIDPipe) appointmentId: string,
+    @Body() dto: CreatePrescriptionDto,
+    @Req() req: AuthenticatedReq,
+  ) {
+    return this.prescriptionsService.create(appointmentId, dto, req.user);
   }
 
-  @Get('appointment/:appointmentId')
-  @Roles(Role.ADMIN, Role.VET, Role.RECEPTIONIST)
-  @ApiOperation({
-    summary: 'Lista todas as prescrições emitidas em uma consulta (REQ 13)',
-  })
-  findByAppointment(
-    @Param('appointmentId', ParseUUIDPipe) appointmentId: string,
-  ) {
+  @Get('appointments/:appointmentId/prescriptions')
+  @Roles(Role.ADMIN, Role.VET)
+  @ApiOperation({ summary: 'Prescrições de uma consulta' })
+  @ApiResponse({ status: 200, description: 'Lista de prescrições' })
+  @ApiResponse({ status: 403, description: 'Perfil sem permissão' })
+  @ApiResponse({ status: 404, description: 'Consulta não encontrada' })
+  findByAppointment(@Param('appointmentId', ParseUUIDPipe) appointmentId: string) {
     return this.prescriptionsService.findByAppointment(appointmentId);
   }
 
-  @Get('pet/:petId')
-  @Roles(Role.ADMIN, Role.VET, Role.RECEPTIONIST)
+  @Get('pets/:petId/prescriptions')
+  @Roles(Role.ADMIN, Role.VET)
   @ApiOperation({
-    summary: 'Consulta o histórico de prescrições de um animal (REQ 13)',
+    summary: 'Prescrições de um animal',
+    description: 'Lista paginada, da mais recente para a mais antiga. Funciona também para animais inativos.',
   })
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 10 })
+  @ApiResponse({ status: 200, description: 'Lista paginada: { data, meta }' })
+  @ApiResponse({ status: 403, description: 'Perfil sem permissão' })
+  @ApiResponse({ status: 404, description: 'Animal não encontrado' })
   findByPet(
     @Param('petId', ParseUUIDPipe) petId: string,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query() query: PaginationQueryDto,
   ) {
-    return this.prescriptionsService.findByPet(petId, page, limit);
+    return this.prescriptionsService.findByPet(petId, query.page, query.limit);
   }
 
-  @Get(':id')
-  @Roles(Role.ADMIN, Role.VET, Role.RECEPTIONIST)
-  @ApiOperation({
-    summary: 'Busca uma prescrição completa pelo ID para visualização/impressão',
-  })
+  @Get('prescriptions/:id')
+  @Roles(Role.ADMIN, Role.VET)
+  @ApiOperation({ summary: 'Buscar prescrição por ID' })
+  @ApiResponse({ status: 200, description: 'Prescrição' })
+  @ApiResponse({ status: 403, description: 'Perfil sem permissão' })
+  @ApiResponse({ status: 404, description: 'Prescrição não encontrada' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.prescriptionsService.findOne(id);
   }
 
-  @Patch(':id')
-  @Roles(Role.ADMIN, Role.VET)
+  @Patch('prescriptions/:id')
+  @Roles(Role.VET)
   @ApiOperation({
-    summary: 'Atualiza medicamentos, orientações ou validade da prescrição',
+    summary: 'Corrigir prescrição',
+    description: 'Só o veterinário autor. Prescrições não são excluídas.',
   })
+  @ApiResponse({ status: 200, description: 'Prescrição atualizada' })
+  @ApiResponse({ status: 403, description: 'Usuário não é o autor da prescrição' })
+  @ApiResponse({ status: 404, description: 'Prescrição não encontrada' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() updatePrescriptionDto: UpdatePrescriptionDto,
+    @Body() dto: UpdatePrescriptionDto,
+    @Req() req: AuthenticatedReq,
   ) {
-    return this.prescriptionsService.update(id, updatePrescriptionDto);
-  }
-
-  @Delete(':id')
-  @Roles(Role.ADMIN, Role.VET)
-  @ApiOperation({ summary: 'Remove uma prescrição' })
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.prescriptionsService.remove(id);
+    return this.prescriptionsService.update(id, dto, req.user);
   }
 }

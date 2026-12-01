@@ -1,26 +1,26 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsDateString,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-} from 'class-validator';
+import { IsDateString, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class CreateAppointmentDto {
-  @ApiProperty({ example: '2026-11-25T14:30:00.000Z' })
+  @ApiProperty({
+    description:
+      'Início da consulta, com fuso. Os horários são de 30 em 30 minutos e cada consulta dura 30 minutos',
+    example: '2026-12-01T14:30:00-03:00',
+  })
   @IsDateString()
   scheduledAt!: string;
 
-  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
+  @ApiProperty({
+    description: 'ID do animal. O tutor é obtido a partir dele',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
   @IsUUID()
   petId!: string;
 
-  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440001' })
-  @IsUUID()
-  guardianId!: string;
-
-  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440002' })
+  @ApiProperty({
+    description: 'ID da ficha do veterinário (Veterinarian.id)',
+    example: '550e8400-e29b-41d4-a716-446655440002',
+  })
   @IsUUID()
   veterinarianId!: string;
 

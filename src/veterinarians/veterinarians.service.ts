@@ -62,6 +62,14 @@ export class VeterinariansService {
     return veterinarian;
   }
 
+  async findByUserId(userId: string) {
+    const veterinarian = await this.veterinariansRepository.findByUserId(userId);
+    if (!veterinarian) {
+      throw new NotFoundException('Este usuário não possui ficha de veterinário ativa.');
+    }
+    return veterinarian;
+  }
+
   async update(id: string, dto: UpdateVeterinarianDto) {
     await this.findOne(id);
     try {

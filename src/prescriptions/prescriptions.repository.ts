@@ -20,8 +20,7 @@ const prescriptionInclude = {
         select: {
           id: true,
           name: true,
-          cpf: true,
-          phone: true,
+          phone: true, // o CPF do tutor não é necessário na receita
         },
       },
     },
@@ -104,12 +103,6 @@ export class PrescriptionsRepository {
       where: { id },
       data,
       include: prescriptionInclude,
-    });
-  }
-
-  remove(id: string) {
-    return this.prisma.prescription.delete({
-      where: { id },
     });
   }
 }

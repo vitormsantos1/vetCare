@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, Status } from '@prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 const vaccinationInclude = {
@@ -86,6 +86,7 @@ export class VaccinationsRepository {
       appliedAt?: Date;
       nextDoseAt?: Date;
       notes?: string;
+      reminderSentAt?: null; // uma nova previsão de dose volta a gerar aviso
     },
   ) {
     return this.prisma.vaccination.update({
@@ -95,9 +96,61 @@ export class VaccinationsRepository {
     });
   }
 
-  remove(id: string) {
-    return this.prisma.vaccination.delete({
-      where: { id },
+  // Vacinas com dose prevista entre agora e a data limite, ainda sem aviso,
+  // de animal e tutor ativos
+  findDueForReminder(now: Date, until: Date) {
+    return this.prisma.vaccination.findMany({
+      where: {
+        reminderSentAt: null,
+        nextDoseAt: { gte: now, lte: until },
+        pet: {
+          status: Status.ACTIVE,
+          guardian: { status: Status.ACTIVE },
+        },
+      },
+      include: {
+        pet: {
+          select: {
+            name: true,
+            guardian: { select: { name: true, email: true } },
+          },
+        },
+      },
+      orderBy: { nextDoseAt: 'asc' },
     });
+  }
+
+  // Reserva o envio: só uma execução consegue marcar, então o e-mail não duplica
+  async claimReminder(id: string): Promise<boolean> {
+    const result = await this.prisma.vaccination.updateMany({
+      where: { id, reminderSentAt: null },
+      data: { reminderSentAt: new Date() },
+    });
+    return result.count === 1;
+  }
+
+  // Desfaz a reserva quando o envio falha, para tentar de novo no dia seguinte
+  releaseReminder(id: string) {
+    return this.prisma.vaccination.update({
+      where: { id },
+      data: { reminderSentAt: null },
+    });
+  }
+
+  // A dose de reforço já foi aplicada depois desta? Então não faz sentido avisar
+  async hasNewerApplication(
+    petId: string,
+    vaccineName: string,
+    appliedAt: Date,
+  ): Promise<boolean> {
+    const newer = await this.prisma.vaccination.findFirst({
+      where: {
+        petId,
+        vaccineName: { equals: vaccineName, mode: 'insensitive' },
+        appliedAt: { gt: appliedAt },
+      },
+      select: { id: true },
+    });
+    return newer !== null;
   }
 }

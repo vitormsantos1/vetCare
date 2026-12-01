@@ -1,85 +1,92 @@
 import {
   Body,
   Controller,
-  DefaultValuePipe,
-  Delete,
   Get,
   Param,
-  ParseIntPipe,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiQuery,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
-import { Roles } from 'src/auth/decorator/roles.decorator';
-import { JwtAuthGuard } from 'src/auth/guards/auth.guard';
-import { RolesGuard } from 'src/auth/guards/roles.guard';
+import { VaccinationsService } from './vaccinations.service';
 import { CreateVaccinationDto } from './dto/create-vaccination.dto';
 import { UpdateVaccinationDto } from './dto/update-vaccination.dto';
-import { VaccinationsService } from './vaccinations.service';
+import { PaginationQueryDto } from 'src/medical-records/dto/pagination-query.dto';
+import { JwtAuthGuard } from 'src/auth/guards/auth.guard';
+import { RolesGuard } from 'src/auth/guards/roles.guard'; 
+import { Roles } from 'src/auth/decorator/roles.decorator';
+import type { AuthenticatedReq } from 'src/auth/interfaces/authenticated-request.interface';
 
-@ApiTags('Vaccinations')
+@ApiTags('Vacinação')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Controller('vaccinations')
+@Controller()
 export class VaccinationsController {
   constructor(private readonly vaccinationsService: VaccinationsService) {}
 
-  @Post()
+  @Post('pets/:petId/vaccinations')
+  @Roles(Role.VET)
+  @ApiOperation({
+    summary: 'Registrar vacinação de um animal',
+    description: 'O veterinário responsável é o usuário logado. Animais inativos não podem ser vacinados.',
+  })
+  @ApiResponse({ status: 201, description: 'Vacinação registrada' })
+  @ApiResponse({ status: 400, description: 'Datas inválidas ou consulta de outro animal, cancelada ou não paga' })
+  @ApiResponse({ status: 403, description: 'Apenas o perfil veterinário' })
+  @ApiResponse({ status: 404, description: 'Animal ou consulta não encontrados' })
+  create(
+    @Param('petId', ParseUUIDPipe) petId: string,
+    @Body() dto: CreateVaccinationDto,
+    @Req() req: AuthenticatedReq,
+  ) {
+    return this.vaccinationsService.create(petId, dto, req.user);
+  }
+
+  @Get('pets/:petId/vaccinations')
   @Roles(Role.ADMIN, Role.VET)
   @ApiOperation({
-    summary: 'Registra a aplicação de uma vacina no animal (REQ 12)',
+    summary: 'Vacinas de um animal',
+    description: 'Lista paginada, da mais recente para a mais antiga. Funciona também para animais inativos.',
   })
-  create(@Body() createVaccinationDto: CreateVaccinationDto) {
-    return this.vaccinationsService.create(createVaccinationDto);
-  }
-
-  @Get('pet/:petId')
-  @Roles(Role.ADMIN, Role.VET, Role.RECEPTIONIST)
-  @ApiOperation({
-    summary: 'Consulta o histórico/cartão de vacinas de um animal (REQ 12)',
-  })
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 10 })
+  @ApiResponse({ status: 200, description: 'Lista paginada: { data, meta }' })
+  @ApiResponse({ status: 403, description: 'Perfil sem permissão' })
+  @ApiResponse({ status: 404, description: 'Animal não encontrado' })
   findByPet(
     @Param('petId', ParseUUIDPipe) petId: string,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query() query: PaginationQueryDto,
   ) {
-    return this.vaccinationsService.findByPet(petId, page, limit);
+    return this.vaccinationsService.findByPet(petId, query.page, query.limit);
   }
 
-  @Get(':id')
-  @Roles(Role.ADMIN, Role.VET, Role.RECEPTIONIST)
-  @ApiOperation({ summary: 'Busca um registro de vacinação pelo ID' })
+  @Get('vaccinations/:id')
+  @Roles(Role.ADMIN, Role.VET)
+  @ApiOperation({ summary: 'Buscar vacinação por ID' })
+  @ApiResponse({ status: 200, description: 'Registro de vacinação' })
+  @ApiResponse({ status: 403, description: 'Perfil sem permissão' })
+  @ApiResponse({ status: 404, description: 'Registro não encontrado' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.vaccinationsService.findOne(id);
   }
 
-  @Patch(':id')
-  @Roles(Role.ADMIN, Role.VET)
+  @Patch('vaccinations/:id')
+  @Roles(Role.VET)
   @ApiOperation({
-    summary: 'Atualiza dados da vacinação ou previsão da próxima dose',
+    summary: 'Corrigir registro de vacinação',
+    description: 'Só o veterinário autor. Registros de vacinação não são excluídos.',
   })
+  @ApiResponse({ status: 200, description: 'Registro atualizado' })
+  @ApiResponse({ status: 400, description: 'Datas inválidas' })
+  @ApiResponse({ status: 403, description: 'Usuário não é o autor do registro' })
+  @ApiResponse({ status: 404, description: 'Registro não encontrado' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() updateVaccinationDto: UpdateVaccinationDto,
+    @Body() dto: UpdateVaccinationDto,
+    @Req() req: AuthenticatedReq,
   ) {
-    return this.vaccinationsService.update(id, updateVaccinationDto);
-  }
-
-  @Delete(':id')
-  @Roles(Role.ADMIN, Role.VET)
-  @ApiOperation({ summary: 'Remove um registro de vacinação' })
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.vaccinationsService.remove(id);
+    return this.vaccinationsService.update(id, dto, req.user);
   }
 }

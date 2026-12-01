@@ -1,17 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-} from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateMedicalRecordDto {
-  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
-  @IsUUID()
-  appointmentId!: string;
-
   @ApiProperty({ example: 'Otite externa bacteriana bilateral' })
   @IsString()
   @IsNotEmpty()
@@ -33,12 +23,4 @@ export class CreateMedicalRecordDto {
   @IsString()
   @MaxLength(2000)
   procedures?: string;
-
-  @ApiPropertyOptional({
-    example: 'Solução otológica 5 gotas a cada 12h por 10 dias.',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(2000)
-  prescriptions?: string;
 }

@@ -12,10 +12,10 @@ import { MedicalRecordsModule } from './medical-records/medical-records.module';
 import { VaccinationsModule } from './vaccinations/vaccinations.module';
 import { PrescriptionsModule } from './prescriptions/prescriptions.module';
 import { PaymentsModule } from './payment/payments.module';
-
+import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
-  imports: [UsersModule, AuthModule, ConfigModule.forRoot({ isGlobal: true }), GuardiansModule, PetsModule, VeterinariansModule, AppointmentsModule, MedicalRecordsModule, VaccinationsModule, PrescriptionsModule, PaymentsModule,],
+  imports: [ScheduleModule.forRoot(), UsersModule, AuthModule, ConfigModule.forRoot({ isGlobal: true }), GuardiansModule, PetsModule, VeterinariansModule, AppointmentsModule, MedicalRecordsModule, VaccinationsModule, PrescriptionsModule, PaymentsModule,],
   controllers: [AppController],
   providers: [AppService],
 })

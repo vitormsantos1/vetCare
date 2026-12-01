@@ -15,17 +15,9 @@ export class CreateVaccinationDto {
   @MaxLength(150)
   vaccineName!: string;
 
-  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
-  @IsUUID()
-  petId!: string;
-
-  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440001' })
-  @IsUUID()
-  veterinarianId!: string;
-
   @ApiPropertyOptional({
     example: '550e8400-e29b-41d4-a716-446655440002',
-    description: 'Opcional: vincula a vacinação a uma consulta específica',
+    description: 'Opcional: vincula a vacinação a uma consulta paga do mesmo animal',
   })
   @IsOptional()
   @IsUUID()
@@ -39,7 +31,7 @@ export class CreateVaccinationDto {
 
   @ApiPropertyOptional({
     example: '2026-11-24T19:00:00.000Z',
-    description: 'Se omitida, utiliza a data/hora atual',
+    description: 'Se omitida, usa a data/hora atual. Não pode ser futura',
   })
   @IsOptional()
   @IsDateString()

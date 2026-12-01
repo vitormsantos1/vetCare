@@ -1,21 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsDateString,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-} from 'class-validator';
+import { IsDateString, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreatePrescriptionDto {
-  @ApiProperty({
-    example: '550e8400-e29b-41d4-a716-446655440000',
-    description: 'ID da consulta à qual a prescrição está vinculada',
-  })
-  @IsUUID()
-  appointmentId!: string;
-
   @ApiProperty({
     example:
       '1. Amoxicilina + Clavulanato 250mg — 1 comprimido a cada 12h por 10 dias.\n2. Meloxicam 2mg — 1 comprimido a cada 24h por 5 dias.',

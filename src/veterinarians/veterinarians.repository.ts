@@ -64,6 +64,13 @@ export class VeterinariansRepository {
       include,
     });
   }
+  
+  async findByUserId(userId: string) {
+    return this.prisma.veterinarian.findFirst({
+      where: { userId, user: { status: Status.ACTIVE } },
+      include,
+    });
+  }
 
   async update(id: string, data: UpdateVeterinarianDto) {
     return this.prisma.veterinarian.update({

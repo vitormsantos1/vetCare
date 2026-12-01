@@ -50,6 +50,10 @@ export class PetsRepository {
     });
   }
 
+  async findOneAnyStatus(id: string) {
+    return this.prisma.pet.findUnique({ where: { id } });
+  }
+
   async update(id: string, data: UpdatePetDto) {
     const { birthDate, ...rest } = data;
     return this.prisma.pet.update({

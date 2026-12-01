@@ -39,12 +39,6 @@ const medicalRecordInclude = {
 export class MedicalRecordsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  findByAppointmentId(appointmentId: string) {
-    return this.prisma.medicalRecord.findUnique({
-      where: { appointmentId },
-    });
-  }
-
   async createAndCompleteAppointment(data: {
     appointmentId: string;
     petId: string;
@@ -52,20 +46,16 @@ export class MedicalRecordsRepository {
     diagnosis: string;
     observations?: string;
     procedures?: string;
-    prescriptions?: string;
   }) {
-    const [medicalRecord] = await this.prisma.$transaction([
-      this.prisma.medicalRecord.create({
-        data,
-        include: medicalRecordInclude,
-      }),
-      this.prisma.appointment.update({
-        where: { id: data.appointmentId },
+    return this.prisma.$transaction(async (tx) => {
+      const completed = await tx.appointment.updateMany({
+        where: { id: data.appointmentId, status: AppointmentStatus.SCHEDULED },
         data: { status: AppointmentStatus.COMPLETED },
-      }),
-    ]);
+      });
+      if (completed.count !== 1) return null;
 
-    return medicalRecord;
+      return tx.medicalRecord.create({ data, include: medicalRecordInclude });
+    });
   }
 
   async findAllByPet(petId: string, skip: number, take: number) {
@@ -98,7 +88,6 @@ export class MedicalRecordsRepository {
       diagnosis?: string;
       observations?: string;
       procedures?: string;
-      prescriptions?: string;
     },
   ) {
     return this.prisma.medicalRecord.update({

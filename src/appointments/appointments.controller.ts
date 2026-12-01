@@ -10,12 +10,14 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
   ApiQuery,
+  ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { AppointmentStatus, Role } from '@prisma/client';
@@ -25,6 +27,8 @@ import { RolesGuard } from 'src/auth/guards/roles.guard';
 import { AppointmentsService } from './appointments.service';
 import { CancelAppointmentDto } from './dto/cancel-appointment.dto';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
+import { ListVeterinarianAppointmentsQueryDto } from './dto/list-veterinarian-appointments-query.dto';
+import type { AuthenticatedReq } from 'src/auth/interfaces/authenticated-request.interface';
 
 @ApiTags('Appointments')
 @ApiBearerAuth()
@@ -38,6 +42,45 @@ export class AppointmentsController {
   @ApiOperation({ summary: 'Agenda uma nova consulta veterinária (REQ 07)' })
   create(@Body() createAppointmentDto: CreateAppointmentDto) {
     return this.appointmentsService.create(createAppointmentDto);
+  }
+
+  @Get('me/appointments')
+  @Roles(Role.VET)
+  @ApiOperation({
+    summary: 'Listar as consultas do veterinário logado',
+    description:
+      'Ordenadas por horário. Sem filtros, traz as consultas de hoje em diante. ' +
+      'Reservas de pagamento vencidas não aparecem.',
+  })
+  @ApiResponse({ status: 200, description: 'Lista paginada: { data, meta }' })
+  @ApiResponse({ status: 401, description: 'Não autenticado' })
+  @ApiResponse({ status: 403, description: 'Apenas o perfil veterinário' })
+  @ApiResponse({ status: 404, description: 'O usuário não possui ficha de veterinário ativa' })
+  findMine(
+    @Query() query: ListVeterinarianAppointmentsQueryDto,
+    @Req() req: AuthenticatedReq,
+  ) {
+    return this.appointmentsService.findMine(query, req.user.id);
+  }
+
+  @Get(':veterinarianId/appointments')
+  @Roles(Role.ADMIN, Role.RECEPTIONIST, Role.VET)
+  @ApiOperation({
+    summary: 'Listar as consultas de um veterinário',
+    description:
+      'O id é o da ficha do veterinário (Veterinarian.id), não o do usuário. ' +
+      'Administrador e Recepcionista veem qualquer veterinário, e o Veterinário só a própria agenda.',
+  })
+  @ApiResponse({ status: 200, description: 'Lista paginada: { data, meta }' })
+  @ApiResponse({ status: 401, description: 'Não autenticado' })
+  @ApiResponse({ status: 403, description: 'Veterinário tentando ver a agenda de outro profissional' })
+  @ApiResponse({ status: 404, description: 'Veterinário não encontrado ou inativo' })
+  findByVeterinarian(
+    @Param('veterinarianId', ParseUUIDPipe) veterinarianId: string,
+    @Query() query: ListVeterinarianAppointmentsQueryDto,
+    @Req() req: AuthenticatedReq,
+  ) {
+    return this.appointmentsService.findByVeterinarian(veterinarianId, query, req.user);
   }
 
   @Get()

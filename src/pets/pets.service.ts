@@ -44,6 +44,12 @@ export class PetsService {
     return pet;
   }
 
+  async findOneForHistory(id: string): Promise<Pet> {
+    const pet = await this.petsRepository.findOneAnyStatus(id);
+    if (!pet) throw new NotFoundException('Pet não encontrado.');
+    return pet;
+  }
+
   async update(id: string, dto: UpdatePetDto): Promise<Pet> {
     await this.findOne(id);
     this.assertBirthDate(dto.birthDate);

@@ -5,8 +5,8 @@ import { PrismaService } from 'src/prisma/prisma.service';
 export interface FindAppointmentsFilters {
   skip: number;
   take: number;
-  startDate?: Date;
-  endDate?: Date;
+  start: Date;
+  end?: Date;
   veterinarianId?: string;
   status?: AppointmentStatus;
 }
@@ -25,6 +25,7 @@ const appointmentInclude = {
       id: true,
       name: true,
       phone: true,
+      email: true,
     },
   },
   veterinarian: {
@@ -59,35 +60,50 @@ export const blockingAppointments = (): Prisma.AppointmentWhereInput => ({
 export class AppointmentsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(data: {
+  async createIfSlotFree(data: {
     scheduledAt: Date;
     petId: string;
     guardianId: string;
     veterinarianId: string;
     reason?: string;
   }) {
-    return this.prisma.appointment.create({
-      data: {
-        ...data,
-        status: AppointmentStatus.PENDING_PAYMENT,
-        holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60_000),
-      },
-      include: appointmentInclude,
-    });
-  }
+    return this.prisma.$transaction(
+      async (tx) => {
+        const conflict = await tx.appointment.findFirst({
+          where: {
+            scheduledAt: data.scheduledAt,
+            OR: [{ veterinarianId: data.veterinarianId }, { petId: data.petId }],
+            AND: [blockingAppointments()],
+          },
+          select: { veterinarianId: true },
+        });
 
-  findConflictingAppointment(veterinarianId: string, scheduledAt: Date) {
-    return this.prisma.appointment.findFirst({
-      where: {
-        veterinarianId,
-        scheduledAt,
-        status: AppointmentStatus.SCHEDULED,
+        if (conflict) {
+          return {
+            conflict:
+              conflict.veterinarianId === data.veterinarianId
+                ? ('VETERINARIAN' as const)
+                : ('PET' as const),
+          };
+        }
+
+        const appointment = await tx.appointment.create({
+          data: {
+            ...data,
+            status: AppointmentStatus.PENDING_PAYMENT,
+            holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60_000),
+          },
+          include: appointmentInclude,
+        });
+        return { appointment };
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async confirmIfSlotFree(appointment: {
     id: string;
+    petId: string;
     veterinarianId: string;
     scheduledAt: Date;
   }) {
@@ -96,8 +112,11 @@ export class AppointmentsRepository {
         const conflict = await tx.appointment.findFirst({
           where: {
             id: { not: appointment.id },
-            veterinarianId: appointment.veterinarianId,
-            scheduledAt: appointment.scheduledAt, 
+            scheduledAt: appointment.scheduledAt,
+            OR: [
+              { veterinarianId: appointment.veterinarianId },
+              { petId: appointment.petId },
+            ],
             AND: [blockingAppointments()],
           },
           select: { id: true },
@@ -115,25 +134,25 @@ export class AppointmentsRepository {
   }
 
   async findAll(filters: FindAppointmentsFilters) {
+    const { skip, take, start, end, veterinarianId, status } = filters;
+
     const where: Prisma.AppointmentWhereInput = {
-      ...(filters.veterinarianId && { veterinarianId: filters.veterinarianId }),
-      ...(filters.status && { status: filters.status }),
-      ...(filters.startDate &&
-        filters.endDate && {
-          scheduledAt: {
-            gte: filters.startDate,
-            lte: filters.endDate,
-          },
-        }),
+      scheduledAt: { gte: start, ...(end && { lt: end }) },
+      ...(veterinarianId && { veterinarianId }),
+      ...(status && { status }),
+      NOT: {
+        status: AppointmentStatus.PENDING_PAYMENT,
+        holdExpiresAt: { lte: new Date() },
+      },
     };
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.appointment.findMany({
         where,
-        include: appointmentInclude,
+        skip,
+        take,
         orderBy: { scheduledAt: 'asc' },
-        skip: filters.skip,
-        take: filters.take,
+        include: appointmentInclude,
       }),
       this.prisma.appointment.count({ where }),
     ]);
@@ -146,20 +165,26 @@ export class AppointmentsRepository {
       where: { id },
       include: {
         ...appointmentInclude,
-        medicalRecord: true,
+        medicalRecord: { select: { id: true } },
       },
     });
   }
 
-  cancel(id: string, cancellationReason?: string) {
-    return this.prisma.appointment.update({
-      where: { id },
+  async cancel(id: string, cancellationReason?: string) {
+    const result = await this.prisma.appointment.updateMany({
+      where: {
+        id,
+        status: {
+          in: [AppointmentStatus.SCHEDULED, AppointmentStatus.PENDING_PAYMENT],
+        },
+      },
       data: {
         status: AppointmentStatus.CANCELED,
         canceledAt: new Date(),
+        holdExpiresAt: null,
         ...(cancellationReason !== undefined && { cancellationReason }),
       },
-      include: appointmentInclude,
     });
+    return result.count === 1;
   }
 }

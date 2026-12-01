@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -20,14 +21,27 @@ export class PrescriptionsService {
     private readonly petsService: PetsService,
   ) {}
 
-  async create(dto: CreatePrescriptionDto) {
-    const appointment = await this.appointmentsService.findOne(
-      dto.appointmentId,
-    );
+  async create(
+    appointmentId: string,
+    dto: CreatePrescriptionDto,
+    user: { id: string },
+  ) {
+    const appointment = await this.appointmentsService.findOne(appointmentId);
 
-    if (appointment.status === AppointmentStatus.CANCELED) {
+    // Só o veterinário da consulta prescreve
+    if (appointment.veterinarian.user.id !== user.id) {
+      throw new ForbiddenException(
+        'Apenas o veterinário da consulta pode emitir a prescrição.',
+      );
+    }
+
+    // Só consultas pagas e não canceladas
+    if (
+      appointment.status !== AppointmentStatus.SCHEDULED &&
+      appointment.status !== AppointmentStatus.COMPLETED
+    ) {
       throw new BadRequestException(
-        'Não é possível emitir prescrição para uma consulta cancelada.',
+        'Só é possível prescrever em consultas pagas e não canceladas.',
       );
     }
 
@@ -53,7 +67,7 @@ export class PrescriptionsService {
   }
 
   async findByPet(petId: string, page: number, limit: number) {
-    await this.petsService.findOne(petId);
+    await this.petsService.findOneForHistory(petId); // o histórico de pet inativo continua legível
 
     const safePage = Math.max(page, 1);
     const safeLimit = Math.min(Math.max(limit, 1), MAX_LIMIT);
@@ -83,8 +97,15 @@ export class PrescriptionsService {
     return prescription;
   }
 
-  async update(id: string, dto: UpdatePrescriptionDto) {
-    await this.findOne(id);
+  async update(id: string, dto: UpdatePrescriptionDto, user: { id: string }) {
+    const prescription = await this.findOne(id);
+
+    // Só o veterinário autor altera a prescrição
+    if (prescription.veterinarian.user.id !== user.id) {
+      throw new ForbiddenException(
+        'Apenas o veterinário que emitiu a prescrição pode alterá-la.',
+      );
+    }
 
     const validUntil = dto.validUntil
       ? this.parseFutureDate(dto.validUntil, 'validUntil')
@@ -99,12 +120,6 @@ export class PrescriptionsService {
       }),
       ...(validUntil !== undefined && { validUntil }),
     });
-  }
-
-  async remove(id: string) {
-    await this.findOne(id);
-    await this.prescriptionsRepository.remove(id);
-    return { message: 'Prescrição removida com sucesso.' };
   }
 
   private parseFutureDate(value: string, fieldName: string): Date {

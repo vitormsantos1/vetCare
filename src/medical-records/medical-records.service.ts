@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -21,43 +22,56 @@ export class MedicalRecordsService {
     private readonly petsService: PetsService,
   ) {}
 
-  async create(dto: CreateMedicalRecordDto) {
-    const appointment = await this.appointmentsService.findOne(
-      dto.appointmentId,
-    );
+  async create(
+    appointmentId: string,
+    dto: CreateMedicalRecordDto,
+    user: { id: string },
+  ) {
+    const appointment = await this.appointmentsService.findOne(appointmentId);
+
+    if (appointment.veterinarian.user.id !== user.id) {
+      throw new ForbiddenException(
+        'Apenas o veterinário da consulta pode registrar o atendimento.',
+      );
+    }
 
     if (appointment.status === AppointmentStatus.CANCELED) {
       throw new BadRequestException(
         'Não é possível registrar atendimento para uma consulta cancelada.',
       );
     }
-
-    const existingRecord =
-      await this.medicalRecordsRepository.findByAppointmentId(
-        dto.appointmentId,
-      );
+    if (appointment.status === AppointmentStatus.PENDING_PAYMENT) {
+      throw new BadRequestException('A consulta ainda não foi paga.');
+    }
     if (
-      existingRecord ||
-      appointment.status === AppointmentStatus.COMPLETED
+      appointment.status === AppointmentStatus.COMPLETED ||
+      appointment.medicalRecord
     ) {
       throw new ConflictException(
         'Esta consulta já possui um atendimento registrado.',
       );
     }
 
-    return this.medicalRecordsRepository.createAndCompleteAppointment({
-      appointmentId: appointment.id,
-      petId: appointment.petId,
-      veterinarianId: appointment.veterinarianId,
-      diagnosis: dto.diagnosis.trim(),
-      observations: dto.observations?.trim(),
-      procedures: dto.procedures?.trim(),
-      prescriptions: dto.prescriptions?.trim(),
-    });
+    const record =
+      await this.medicalRecordsRepository.createAndCompleteAppointment({
+        appointmentId: appointment.id,
+        petId: appointment.petId,
+        veterinarianId: appointment.veterinarianId,
+        diagnosis: dto.diagnosis.trim(),
+        observations: dto.observations?.trim(),
+        procedures: dto.procedures?.trim(),
+      });
+
+    if (!record) {
+      throw new ConflictException(
+        'A consulta não está disponível para atendimento.',
+      );
+    }
+    return record;
   }
 
   async findByPet(petId: string, page: number, limit: number) {
-    await this.petsService.findOne(petId);
+    await this.petsService.findOneForHistory(petId); // o histórico de pet inativo continua legível
 
     const safePage = Math.max(page, 1);
     const safeLimit = Math.min(Math.max(limit, 1), MAX_LIMIT);
@@ -87,8 +101,14 @@ export class MedicalRecordsService {
     return record;
   }
 
-  async update(id: string, dto: UpdateMedicalRecordDto) {
-    await this.findOne(id);
+  async update(id: string, dto: UpdateMedicalRecordDto, user: { id: string }) {
+    const record = await this.findOne(id);
+
+    if (record.veterinarian.user.id !== user.id) {
+      throw new ForbiddenException(
+        'Apenas o veterinário que registrou o atendimento pode alterá-lo.',
+      );
+    }
 
     return this.medicalRecordsRepository.update(id, {
       ...(dto.diagnosis !== undefined && { diagnosis: dto.diagnosis.trim() }),
@@ -97,9 +117,6 @@ export class MedicalRecordsService {
       }),
       ...(dto.procedures !== undefined && {
         procedures: dto.procedures.trim(),
-      }),
-      ...(dto.prescriptions !== undefined && {
-        prescriptions: dto.prescriptions.trim(),
       }),
     });
   }
