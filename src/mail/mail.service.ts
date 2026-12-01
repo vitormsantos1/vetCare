@@ -124,6 +124,62 @@ export class MailService {
     );
   }
 
+  async sendPaymentLink(
+    to: string,
+    data: {
+      guardianName: string;
+      petName: string;
+      veterinarianName: string;
+      scheduledAt: Date;
+      amount: number;
+      invoiceUrl: string;
+      holdExpiresAt: Date | null;
+    },
+  ): Promise<void> {
+    const when = this.formatDateTime(data.scheduledAt);
+    const value = data.amount.toLocaleString('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    });
+    const holdUntil = data.holdExpiresAt
+      ? data.holdExpiresAt.toLocaleTimeString('pt-BR', {
+          timeZone: CLINIC_TIMEZONE,
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : null;
+
+    const html = this.layout({
+      preheader: `Pague ${value} via Pix para confirmar a consulta de ${data.petName}.`,
+      title: 'Pagamento da consulta',
+      content:
+        this.heading('Pagamento da consulta') +
+        this.paragraph(
+          `Olá, ${escapeHtml(data.guardianName)}! Para confirmar a consulta de ${this.strong(data.petName)}, faça o pagamento via Pix.`,
+        ) +
+        this.highlight('Valor', value, 28, 0) +
+        this.details([
+          ['Paciente', data.petName],
+          ['Veterinário(a)', data.veterinarianName],
+          ['Data e horário', when],
+        ]) +
+        this.button('Pagar com Pix', data.invoiceUrl) +
+        this.note(
+          holdUntil
+            ? `O horário está reservado até as ${holdUntil}. Depois disso, ele volta a ficar disponível.`
+            : 'O horário só é garantido após a confirmação do pagamento.',
+        ),
+    });
+
+    await this.send(
+      to,
+      'Pagamento da consulta - VetCare',
+      `Olá, ${data.guardianName}! Para confirmar a consulta de ${data.petName} (${when}), pague ${value} via Pix: ${data.invoiceUrl}` +
+        (holdUntil ? ` O horário está reservado até as ${holdUntil}.` : ''),
+      html,
+    );
+  }
+
   private async send(
     to: string,
     subject: string,
@@ -150,10 +206,9 @@ export class MailService {
       ],
     });
 
-    this.logger.log(`E-mail enviado: ${subject}`); // sem o endereço, para não registrar dado pessoal
+    this.logger.log(`E-mail enviado: ${subject}`); 
   }
 
-  // ---------- Layout ----------
 
   private layout(params: {
     preheader: string;
@@ -200,13 +255,10 @@ export class MailService {
 </html>`;
   }
 
-  // ---------- Blocos ----------
-
   private heading(text: string): string {
     return `<h1 style="margin:0 0 16px;font-family:${FONT};font-size:22px;line-height:1.3;color:${BRAND.dark};">${escapeHtml(text)}</h1>`;
   }
 
-  // Recebe HTML já seguro: escape o texto digitado pelo usuário e use strong() para negrito
   private paragraph(html: string): string {
     return `<p style="margin:0 0 16px;font-family:${FONT};font-size:15px;line-height:1.6;color:${BRAND.text};">${html}</p>`;
   }
@@ -217,6 +269,16 @@ export class MailService {
 
   private note(text: string): string {
     return `<p style="margin:0;font-family:${FONT};font-size:13px;line-height:1.5;color:${BRAND.muted};">${escapeHtml(text)}</p>`;
+  }
+
+  private button(label: string, url: string): string {
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
+    <tr>
+      <td align="center">
+        <a href="${escapeHtml(url)}" style="display:inline-block;background:${BRAND.main};color:#ffffff;font-family:${FONT};font-size:16px;font-weight:700;text-decoration:none;padding:14px 32px;border-radius:10px;">${escapeHtml(label)}</a>
+      </td>
+    </tr>
+  </table>`;
   }
 
   private highlight(
@@ -247,8 +309,6 @@ export class MailService {
 
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;border-top:1px solid ${BRAND.border};">${lines}</table>`;
   }
-
-  // ---------- Datas ----------
 
   private formatDateTime(date: Date): string {
     return date.toLocaleString('pt-BR', {
